@@ -1,126 +1,133 @@
 # Thread Theory Store
 
-Ứng dụng cửa hàng quần áo gồm giao diện React/Vite, API Express và cơ sở dữ liệu PostgreSQL. Thanh toán hiện chỉ là mô phỏng: ứng dụng không thu thập thông tin thẻ và không trừ tiền thật. Bản chạy phát triển dùng Docker Compose để khởi động cả ba dịch vụ.
+Ứng dụng bán quần áo trực tuyến gồm giao diện React/Vite, API Express và PostgreSQL. Thanh toán và newsletter chỉ mô phỏng; ứng dụng không thu thập thông tin thẻ, không thực hiện giao dịch tiền thật và không gửi email thật.
 
-## Chạy dự án bằng Visual Studio Code
+## 1. Chạy website bằng Docker
 
-### Cần chuẩn bị
+Yêu cầu: Docker Desktop đã cài và Docker Engine đang chạy.
 
-- Cài Visual Studio Code.
-- Cài Docker Desktop và mở ứng dụng này trước khi chạy.
-- Trong Docker Desktop, bảo đảm Docker Engine đã khởi động.
-- Cài tiện ích Docker cho VS Code nếu muốn xem log và trạng thái container ngay trong giao diện. Tiện ích này không bắt buộc.
+```bash
+git clone https://github.com/datle652005-collab/thread-theory-store-testing.git
+cd thread-theory-store-testing
+docker compose up --build
+```
 
-### Khởi động
+Mở website tại **http://localhost:5000**. Giữ Terminal chạy khi sử dụng; dừng bằng `Ctrl+C`, sau đó:
 
-1. Mở thư mục dự án `KTPM_Nh-m_10-main` bằng VS Code (**File → Open Folder**).
-2. Mở terminal tích hợp (**Terminal → New Terminal**).
-3. Chạy lệnh:
+```bash
+docker compose down
+```
 
-   ```powershell
-   docker compose up --build
-   ```
+Dữ liệu PostgreSQL của ứng dụng được lưu trong Docker volume `postgres_data`; lệnh `docker compose down` không xóa volume.
 
-4. Đợi lần chạy đầu tải image và cài thư viện. Khi các dịch vụ đã khởi động, mở [http://localhost:5000](http://localhost:5000).
-5. Giữ terminal chạy trong khi sử dụng. Ở chế độ phát triển, thay đổi frontend sẽ tự cập nhật trang; thay đổi backend sẽ làm API khởi động lại.
-
-Từ lần sau, nếu không đổi thư viện, Dockerfile hoặc cấu hình Compose, có thể chạy `docker compose up`.
-
-### Kết nối PostgreSQL bằng pgAdmin
-
-Database ứng dụng đã được khởi tạo và đang chạy riêng trên máy này. Trong pgAdmin, tạo Server với Host `localhost`, Port `5433`, Maintenance database `thread`, Username `thread`, Password `thread`. Schema gồm 14 bảng, có 28 sản phẩm mẫu; dữ liệu được lưu trong Docker volume `postgres_data`. Không dùng `docker compose down -v` nếu muốn giữ dữ liệu.
-
-### Tài khoản quản trị bản demo
+### Tài khoản quản trị demo
 
 - Email: `admin@thread.local`
 - Mật khẩu: `admin123`
 
-Tài khoản này chỉ dành cho máy cá nhân chạy local. Trước khi đưa ứng dụng ra mạng công cộng, hãy tạo file `.env` từ `.env.example` và đổi `JWT_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` thành giá trị riêng.
+Chỉ sử dụng tài khoản mặc định trên máy local. Đổi `JWT_SECRET`, `ADMIN_EMAIL` và `ADMIN_PASSWORD` trước khi triển khai ra mạng công cộng.
 
-### Dừng ứng dụng
+### Kết nối PostgreSQL ứng dụng
 
-Nhấn `Ctrl+C` trong terminal, sau đó chạy:
+| Thuộc tính | Giá trị |
+|---|---|
+| Host | localhost |
+| Port | 5433 |
+| Database | thread |
+| Username | thread |
+| Password | thread |
 
-```powershell
+## 2. Chuẩn bị môi trường Postman riêng bằng Docker
+
+**Không chạy Postman trên database ứng dụng `thread`.** Dự án có Compose riêng tạo database `thread_test` cùng API kiểm thử ở cổng `5011`; dữ liệu test được tách khỏi dữ liệu website.
+
+Mở Terminal thứ hai tại thư mục dự án:
+
+```bash
+docker compose -f compose.test.yaml up -d --build --wait
+```
+
+Seed dữ liệu test trước mỗi lượt chạy:
+
+```bash
+docker compose -f compose.test.yaml exec test-api npm run postman:seed
+```
+
+Kiểm tra API test tại **http://localhost:5011/api/health**.
+
+Tài khoản và dữ liệu fixture:
+
+| Thành phần | Thông tin |
+|---|---|
+| Admin | `admin@thread.local` / `admin123` |
+| Customer fixture | `postman-coupon@example.test` / `PostmanTest123!` |
+| Coupon fixture | `POSTMAN10` |
+| Database | `thread_test` |
+| Cổng database test | `5434` |
+
+Seed script có kiểm tra tên database: chỉ chấp nhận database kết thúc bằng `test` hoặc `_test`. Nó không được phép reset database ứng dụng.
+
+## 3. Import và chạy đúng 50 test case trên Postman
+
+Import 2 file:
+
+- `tests/postman/Thread-Theory-API.postman_collection.json`
+- `tests/postman/Thread-Theory-Test.postman_environment.json`
+
+Trong Postman:
+
+1. Chọn environment **Thread Theory - Docker Test DB (50 cases)** ở góc trên bên phải.
+2. Mở collection **Thread Theory Store - 50 API Test Cases**.
+3. Chọn **Run** để mở Collection Runner.
+4. Giữ nguyên thứ tự request và không bật chạy song song.
+5. Nhấn **Run Thread Theory Store - 50 API Test Cases**.
+6. Xem tổng Passed/Failed. Mở request màu đỏ, xem **Test Results** và **Response** để tìm nguyên nhân.
+
+Collection có đúng 50 request. Nó tự tạo email ngẫu nhiên, đăng nhập fixture, lưu token và ID của product/order/review/question để các request sau sử dụng. Vì vậy, hãy chạy tuần tự từ đầu đến cuối.
+
+Chi tiết từng TC-ID, mục tiêu và HTTP mong đợi: `tests/postman/50_TEST_CASES.md`.
+
+### Chạy lại từ đầu
+
+Chạy seed lại để làm sạch database test trước khi mở Collection Runner lần nữa:
+
+```bash
+docker compose -f compose.test.yaml exec test-api npm run postman:seed
+```
+
+## 4. Chạy Postman collection bằng dòng lệnh (tùy chọn)
+
+Sau khi môi trường test Docker đã chạy và seed xong, cài Node.js 20+ rồi chạy trên máy:
+
+```bash
+npm install
+npm run test:postman
+```
+
+Lệnh sử dụng Newman để chạy cùng collection và environment.
+
+## 5. Dừng môi trường
+
+Dừng website và database ứng dụng:
+
+```bash
 docker compose down
 ```
 
-Dữ liệu PostgreSQL và ảnh tải lên được lưu trong Docker volumes, nên dừng container theo cách trên không xóa chúng.
+Dừng riêng môi trường test:
 
-## Các chức năng chính
-
-- Duyệt, tìm kiếm, lọc và sắp xếp sản phẩm.
-- Đăng ký, đăng nhập, lưu địa chỉ và danh sách yêu thích.
-- Quản lý giỏ hàng, mã giảm giá và đơn hàng với thanh toán mô phỏng.
-- Giao diện quản trị để quản lý sản phẩm, đơn hàng, đánh giá, khách liên hệ, người đăng ký bản tin và thống kê.
-- Gửi bản tin được mô phỏng và lưu trong cơ sở dữ liệu; không gửi email thật.
-
-## Chạy bản dựng production-style
-
-Lệnh dưới đây bỏ qua `compose.override.yaml`, biên dịch frontend rồi phục vụ bản dựng từ Express:
-
-```powershell
-docker compose -f compose.yaml up --build
+```bash
+docker compose -f compose.test.yaml down
 ```
 
-Mở [http://localhost:5000](http://localhost:5000). Cần dựng lại image sau khi sửa mã nguồn.
+Không thêm `-v` nếu bạn muốn giữ dữ liệu ứng dụng. Database test sử dụng vùng lưu trữ tạm và có thể bị xóa khi container test được dừng/xóa.
 
-## Kiểm tra
+## 6. Cấu trúc chính
 
-Từ terminal VS Code, chạy:
-
-```powershell
-npm test
-```
-
-Lệnh này chạy kiểm thử API và frontend. Để kiểm tra riêng việc biên dịch frontend:
-
-```powershell
-npm run build --prefix frontend
-```
-
-### Kiểm thử tích hợp với PostgreSQL thật
-
-Ứng dụng dùng PostgreSQL thật khi chạy bằng Docker Compose. Database ứng dụng mở ở `localhost:5433` để pgAdmin có thể kết nối. Các test tích hợp dùng database riêng `thread_test` ở cổng `5434`, vùng lưu trữ tạm và không chia sẻ volume với ứng dụng. Test chỉ chấp nhận database có tên kết thúc bằng `_test` hoặc `test`.
-
-1. Mở Docker Desktop và đợi Docker Engine chạy.
-2. Khởi động database kiểm thử:
-
-   ```powershell
-   docker compose -f compose.test.yaml up -d --wait
-   ```
-
-3. Chạy test với PostgreSQL:
-
-   ```powershell
-   npm run test:integration
-   ```
-
-4. Dừng và xóa container database kiểm thử:
-
-   ```powershell
-   docker compose -f compose.test.yaml down
-   ```
-
-   Dữ liệu kiểm thử nằm trong vùng tạm của container và sẽ bị xóa khi container dừng/xóa. Không dùng database phát triển hoặc production cho test.
-
-Để chạy cả test mock/UI hiện có lẫn test tích hợp PostgreSQL, dùng `npm run test:all` khi test database đã khởi động.
-
-## Cấu trúc thư mục
-
-- `frontend/` — giao diện React/Vite.
-- `backend/local-server.js` — API Express và kết nối PostgreSQL.
-- `backend/migrate.js` — áp dụng migration chưa chạy và ghi lịch sử vào `schema_migrations`.
-- `database/` — các migration SQL và [hướng dẫn database](database/README.md).
-- `tests/` — kiểm thử API.
-
-## Xử lý sự cố thường gặp
-
-- **Không kết nối được Docker**: mở Docker Desktop, đợi Docker Engine sẵn sàng rồi thử lại.
-- **Cổng 5000 đang được sử dụng**: dừng ứng dụng khác đang dùng cổng đó trước khi chạy dự án.
-- **Trang mở nhưng không tải dữ liệu**: xem log `api` và `db` trong terminal hoặc Docker Desktop; đợi PostgreSQL báo healthy rồi tải lại trang.
-- **Không đăng nhập được tài khoản demo**: kiểm tra log API; tài khoản admin được tạo khi API khởi động và chỉ được thêm nếu email chưa tồn tại.
-
-## Ghi chú dữ liệu
-
-Ảnh sản phẩm mẫu dùng ảnh danh mục có sẵn trong `frontend/public`; một số sản phẩm trong cùng danh mục dùng chung ảnh. Ảnh sản phẩm tải lên được lưu riêng trong Docker volume.
+- `frontend/` — giao diện React/Vite, trang cửa hàng, tài khoản, đơn hàng và admin.
+- `backend/local-server.js` — API Express.
+- `backend/migrate.js` — áp dụng migration và lưu lịch sử.
+- `database/` — migration PostgreSQL và dữ liệu mẫu.
+- `compose.yaml`, `compose.override.yaml` — website và database phát triển.
+- `compose.test.yaml` — database test + API Postman tách biệt.
+- `tests/postman/` — collection 50 case, environment, seed script và hướng dẫn kiểm thử.
