@@ -1,73 +1,63 @@
-# Postman API test suite
+# Postman API test suite — 50 test case
 
-The Postman collection contains 179 independently named functional test cases. Import both JSON files into Postman:
+## 1. Khởi động môi trường test
+
+Đảm bảo Docker Desktop đã khởi động. Từ thư mục gốc dự án:
+
+```bash
+docker compose -f compose.test.yaml up -d --build --wait
+docker compose -f compose.test.yaml exec test-api npm run postman:seed
+```
+
+API test: `http://localhost:5011/api`  
+Database test: `thread_test` trên host port `5434`.
+
+Không trỏ Postman tới API phát triển cổng 5000/5001 hoặc database ứng dụng `thread`.
+
+## 2. Import vào Postman
+
+Import 2 file:
 
 - `Thread-Theory-API.postman_collection.json`
 - `Thread-Theory-Test.postman_environment.json`
 
-The test environment targets `http://localhost:5011/api`. Port 5011 is intentionally separate from the development app (`5000`/`5001`) so the tests cannot accidentally modify its database.
+Chọn environment **Thread Theory - Docker Test DB (50 cases)**.
 
-## Isolated test setup
+## 3. Chạy Collection Runner
 
-Run these steps in separate PowerShell terminals from the project root.
+Mở collection **Thread Theory Store - 50 API Test Cases** → **Run**. Giữ nguyên thứ tự request, tắt chạy song song và chạy cả collection. Mỗi request có Postman assertion về HTTP status và một số request kiểm tra thêm dữ liệu phản hồi.
 
-1. Start the isolated PostgreSQL test database:
+Các request chia theo nhóm: xác thực; danh mục; quản lý sản phẩm; giỏ hàng/tồn kho; hồ sơ/địa chỉ/wishlist; coupon/checkout/đơn hàng; review/hỏi đáp; liên hệ/newsletter/analytics.
 
-   ```powershell
-   docker compose -f compose.test.yaml up -d --wait
-   ```
+## 4. Dữ liệu fixture
 
-2. Start an API process connected only to that test database:
-
-   ```powershell
-   $env:DATABASE_URL = "postgres://thread_test:thread_test@localhost:5434/thread_test"
-   $env:JWT_SECRET = "local-postman-test-secret-change-me"
-   $env:PORT = "5011"
-   $env:ADMIN_EMAIL = "admin@thread.local"
-   $env:ADMIN_PASSWORD = "admin123"
-   npm start
-   ```
-
-   Wait for the API startup message. This process runs migrations and creates the local test admin if it is missing.
-
-3. In another terminal, reset the isolated test database, seed the local admin, coupon customer, and valid test coupon:
-
-   ```powershell
-   $env:TEST_DATABASE_URL = "postgres://thread_test:thread_test@localhost:5434/thread_test"
-   npm run postman:seed
-   ```
-
-4. In Postman, select the imported **Thread Theory - Local Isolated Test DB** environment and run the collection. Run `npm run postman:seed` before every GUI run; it resets only the isolated `thread_test` database. The folder order matters because requests share generated tokens, addresses, order ids, and test product ids. In the Collection Runner, keep request order and disable parallel execution.
-
-5. To run the same collection headlessly after setup:
-
-   ```powershell
-   npm run test:postman
-   ```
-
-6. Stop the local API with `Ctrl+C`, then stop only the temporary test database:
-
-   ```powershell
-   docker compose -f compose.test.yaml stop
-   ```
-
-The seeding script refuses database names that do not end in `_test` or `test`. It recreates the schema and sample catalog, then seeds only test accounts and coupon data. Payment and newsletter tests verify the documented simulated behavior; no real charge or email is sent.
-
-## Latest verification
-
-The current collection completed **179 requests and 268 assertions with 0 failures** against the isolated PostgreSQL test database. Requests run sequentially because later scenarios reuse IDs and session tokens created by earlier cases.
-
-## Coverage groups
-
-| Group | Scenarios |
+| Dữ liệu | Giá trị |
 |---|---|
-| Health/authentication | Health, registration and login validation, duplicate email, profile, refresh, admin/customer sessions, token revocation |
-| Catalog | Featured/recommended lists, category, search, filters, sorting, pagination and missing product |
-| Products/admin | Create, read, update, invalid payloads, not found, role restrictions, featured toggle and deletion |
-| Cart/inventory | Anonymous access, add/update/remove, invalid quantities, stock boundaries and separate variants |
-| Account | Profile validation, default address behavior, wishlist toggles and not found cases |
-| Checkout/orders | Coupon validation, required address, simulated checkout, idempotent confirmation, discount totals, ownership, cancellation and tracking |
-| Reviews/questions | Purchase-verified review, moderation visibility, duplicate/rating validation and product questions/answers |
-| Support/admin | Contact form, contact moderation, subscription/unsubscription, newsletter simulation, customer admin and analytics permissions |
+| Admin | `admin@thread.local` / `admin123` |
+| Customer fixture | `postman-coupon@example.test` / `PostmanTest123!` |
+| Coupon | `POSTMAN10` |
+| Base URL | `http://localhost:5011/api` |
 
-Every request has a named Postman test asserting the expected HTTP status; success cases also assert response fields, permissions, or persisted state where the API exposes it. PostgreSQL integration tests continue to verify database-only invariants and stock transaction rollback.
+TC-001 tạo `runId` và email ngẫu nhiên. Các request đăng ký/đăng nhập tạo token cho customer/admin/fixture. Những ID được sinh ra (product, checkout session, order, review, question) được lưu tự động qua collection variables.
+
+## 5. Chạy lại
+
+Vì các test tạo đơn hàng, hủy đơn, tạo review/question và thay đổi trạng thái, hãy seed lại trước mỗi lượt:
+
+```bash
+docker compose -f compose.test.yaml exec test-api npm run postman:seed
+```
+
+Seed script từ chối mọi database không có tên kết thúc bằng `test` hoặc `_test`.
+
+## 6. Xử lý lỗi
+
+```bash
+docker compose -f compose.test.yaml ps
+docker compose -f compose.test.yaml logs -f test-api
+docker compose -f compose.test.yaml logs -f test-db
+```
+
+Kiểm tra health: mở `http://localhost:5011/api/health`. Nếu test thất bại, mở request đỏ → **Test Results** → xem **Response**; ghi lại TC-ID, status thực tế và nội dung lỗi.
+
+Danh sách TC-ID, mục tiêu và HTTP mong đợi: `50_TEST_CASES.md`.
