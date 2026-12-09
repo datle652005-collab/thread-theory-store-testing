@@ -6,7 +6,6 @@ COPY frontend/package*.json frontend/
 RUN npm ci --prefix frontend
 COPY backend backend
 COPY database database
-COPY tests tests
 COPY frontend frontend
 EXPOSE 5000 5001
 CMD ["npm", "run", "dev", "--prefix", "frontend", "--", "--host", "0.0.0.0", "--port", "5000"]
