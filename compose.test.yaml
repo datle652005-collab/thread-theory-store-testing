@@ -16,3 +16,33 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+
+  test-api:
+    build:
+      context: .
+      target: dev
+    command: node backend/local-server.js
+    environment:
+      NODE_ENV: development
+      PORT: 5011
+      DATABASE_URL: postgres://thread_test:thread_test@test-db:5432/thread_test
+      TEST_DATABASE_URL: postgres://thread_test:thread_test@test-db:5432/thread_test
+      JWT_SECRET: local-postman-test-secret-change-before-sharing
+      UPLOAD_DIR: /tmp/thread-test-uploads
+      ADMIN_EMAIL: admin@thread.local
+      ADMIN_PASSWORD: admin123
+      POSTMAN_ADMIN_EMAIL: admin@thread.local
+      POSTMAN_ADMIN_PASSWORD: admin123
+      POSTMAN_FIXTURE_EMAIL: postman-coupon@example.test
+      POSTMAN_FIXTURE_PASSWORD: PostmanTest123!
+    ports:
+      - "5011:5011"
+    depends_on:
+      test-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5011/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 8s
